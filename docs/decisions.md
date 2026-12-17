@@ -223,3 +223,14 @@ the alias every 30 seconds, so no restart is needed.
 engines plus 100 finished FD002 engines (40,841 rows). Validation RMSE on the same held-out engines:
 champion v1 FD001 17.16, FD002 35.19; challenger v2 FD001 17.04, FD002 17.55. v2 was registered as eligible and
 left waiting for approval.
+
+## Phase 9: Documentation
+
+**Every number in the README was read back from MLflow or measured through the running API**, not copied from
+memory. The Phase 3 runs used an earlier random split and were deleted when the hash split replaced it, so the
+README table comes from the current runs. The official test sets were scored for both registered versions for the
+report only; they were never used to choose or promote a model.
+
+**The README explains the FD002 test RMSE gap instead of hiding it.** v2 scores 17.55 on held-out FD002 engines but
+29.61 on the official FD002 test set. Checked: 57 of the 259 test engines have a true RUL above 125, which the capped
+model cannot predict; with the truth also capped, the test RMSE is 17.87.
