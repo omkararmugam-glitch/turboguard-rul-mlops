@@ -25,6 +25,8 @@ jobs:
         run: pytest -q tests/test_features.py
       - name: API tests
         run: pytest -q tests/test_api.py
+      - name: Monitoring tests (drift and live accuracy)
+        run: pytest -q tests/test_monitoring.py
       - name: Training smoke test (full Prefect flow, throwaway MLflow store)
         run: pytest -q tests/test_pipeline.py
 

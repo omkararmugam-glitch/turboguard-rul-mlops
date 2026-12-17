@@ -159,3 +159,37 @@ checks that the first model becomes champion and an equal model does not replace
 **Checked before committing:** the workflow passes `actionlint`, and the same lint and test steps pass on Linux
 inside the project image (schema 5, features 6, API 10, smoke 3 tests). The workflow has not run on GitHub yet,
 because this repository has no GitHub remote.
+
+## Phase 7: Monitoring
+
+**Simulated time.** C-MAPSS has no timestamps. `rul.replay` plays each engine forward one cycle at a time and sends
+the API the last 30 cycles (`monitoring.history_cycles`) at each step. Several engines run in parallel threads, like a
+small fleet. Every request and answer goes into a SQLite file (`monitoring/store.db`) under a batch name. Replay uses the
+*train* files, because those run every engine until it fails, which is what makes live accuracy possible.
+
+**Live accuracy only for finished engines.** When an engine sends its last cycle, it has failed and that cycle is
+stored in a `failures` table. Only then is the true RUL of each earlier prediction known (last cycle minus current
+cycle, capped at 125, the quantity the model is trained to predict). Engines still running are counted but not
+scored.
+
+**Reference batch = the 22 held-out FD001 engines replayed through the API.** The reference has to be data the model
+did not train on, sent through the same API, so the only difference from a later batch is the data itself.
+
+**Evidently `DataDriftPreset` over all 24 raw inputs plus the prediction.** Raw inputs rather than engineered
+features, because a person can read "sensor s_1 moved" and act on it. For samples this large Evidently uses the
+normalised Wasserstein distance (drift if 0.1 or more) instead of a p-value test, since with thousands of rows a
+p-value test flags even tiny harmless shifts. Sensors that never change in FD001 give 0 against FD001 and a very large
+distance against FD002; the "invalid value in divide" warnings come from Evidently's correlation charts for those
+constant columns, not from the drift values. Each run writes an HTML report and a JSON summary to `reports/`.
+
+**Result of the drift demo (real run).** FD001 against itself: drift share 0.0, no prediction drift, live RMSE 17.16
+on 22 engines (4,747 predictions). FD002 (first 100 engines, 20,210 predictions) against the FD001 reference: all 24
+inputs drift (share 1.0), the predictions drift (distance 0.599), and live RMSE rises to 35.38. FD002 runs in six
+operating conditions while FD001 has one, so the sensor levels the model learned no longer mean the same wear.
+
+**Prometheus and Grafana for the service itself:** request rate by status, p50/p95 latency, error ratio, predictions
+by risk level, share of high-risk predictions, and predictions by model version (this panel shows when a promotion or
+rollback takes effect). The dashboard and data source are provisioned from files, so a fresh `docker compose up` shows
+them with no clicking. Grafana allows anonymous read-only viewing; that is for a local demo only.
+Drift is reported by Evidently rather than Prometheus; pushing drift scores into Prometheus would need a Pushgateway,
+one more service for a number that changes once per batch.

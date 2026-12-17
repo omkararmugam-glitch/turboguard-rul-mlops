@@ -36,3 +36,8 @@ serving:
   risk_thresholds:           # predicted RUL at or below the threshold gets that level
     high: 30
     medium: 60
+
+monitoring:
+  store: monitoring/store.db   # SQLite file: every replayed input, prediction and engine failure
+  reports_dir: reports
+  history_cycles: 30           # cycles the replay sends with each request (>= features.window)

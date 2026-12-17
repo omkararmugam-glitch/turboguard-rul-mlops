@@ -7,3 +7,5 @@ mlruns/
 mlflow.db
 artifacts/
 mlartifacts/
+monitoring/store.db
+reports/

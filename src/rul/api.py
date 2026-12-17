@@ -22,7 +22,7 @@ MODEL_NAME = CFG["registry"]["model_name"]
 REQUESTS = Counter("rul_requests_total", "HTTP requests", ["endpoint", "status"])
 LATENCY = Histogram("rul_request_seconds", "Request latency", ["endpoint"])
 PREDICTED_RUL = Histogram("rul_predicted_cycles", "Predicted RUL", buckets=(10, 20, 30, 45, 60, 80, 100, 125))
-RISK = Counter("rul_predictions_total", "Predictions by risk level", ["risk"])
+RISK = Counter("rul_predictions_total", "Predictions by risk level and model version", ["risk", "model_version"])
 
 # One cycle of readings: every setting and sensor is a required finite number.
 Cycle = create_model("Cycle", cycle=(int, Field(ge=1)),
@@ -107,7 +107,7 @@ def predict(req: PredictRequest) -> PredictResponse:
     rul = float(predict_rul(model, df, CFG["features"]["rul_cap"])[-1])  # last row = latest cycle
     level = risk_level(rul)
     PREDICTED_RUL.observe(rul)
-    RISK.labels(level).inc()
+    RISK.labels(level, version).inc()
     return PredictResponse(unit=req.unit, cycle=int(df["cycle"].iloc[-1]), rul=round(rul, 2), risk_level=level,
                            model_version=version, history_cycles=len(df),
                            short_history=len(df) < CFG["features"]["window"])
