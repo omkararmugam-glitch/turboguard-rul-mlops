@@ -1,8 +1,9 @@
 """Labels, engine-level split and the feature transformer shared by training and serving."""
+import zlib
+
 import numpy as np
 import pandas as pd
 from sklearn.base import BaseEstimator, TransformerMixin
-from sklearn.model_selection import GroupShuffleSplit
 
 from rul.data import SENSORS, SETTINGS
 
@@ -13,10 +14,16 @@ def add_rul(df: pd.DataFrame, cap: int) -> pd.Series:
     return (last - df["cycle"]).clip(upper=cap).rename("rul")
 
 
+def is_holdout(unit: str, val_fraction: float, seed: int) -> bool:
+    # A hash of the engine key, not a shuffle: an engine stays on the same side when new data is added,
+    # so champion and challenger are always compared on the same held-out engines of every subset.
+    return zlib.crc32(f"{seed}:{unit}".encode()) % 10_000 < val_fraction * 10_000
+
+
 def split_units(df: pd.DataFrame, val_fraction: float, seed: int) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Split by engine, never by row, so no engine appears on both sides."""
-    tr, va = next(GroupShuffleSplit(1, test_size=val_fraction, random_state=seed).split(df, groups=df["unit"]))
-    return df.iloc[tr], df.iloc[va]
+    held = df["unit"].map(lambda u: is_holdout(u, val_fraction, seed))
+    return df[~held], df[held]
 
 
 class RollingFeatures(BaseEstimator, TransformerMixin):

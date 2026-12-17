@@ -20,3 +20,12 @@ models:   # candidates; the one with the lowest validation RMSE is selected
   linear: {}
   random_forest: {n_estimators: 200, max_depth: 12, min_samples_leaf: 5, n_jobs: -1, random_state: 42}
   xgboost: {n_estimators: 400, learning_rate: 0.05, max_depth: 4, subsample: 0.8, colsample_bytree: 0.8, random_state: 42}
+
+registry:
+  model_name: rul-model
+  # A challenger replaces the champion only if its validation RMSE is lower by at least this fraction,
+  # measured on the same held-out engines. 0.02 = must be 2% better.
+  promotion_margin: 0.02
+
+pipeline:
+  train_subsets: [FD001]   # training data; each subset's held-out engines join the validation set

@@ -24,11 +24,19 @@ def _read_table(path: Path) -> pd.DataFrame:
     return df.astype({"engine_id": int, "cycle": int, **{c: float for c in SETTINGS + SENSORS}})
 
 
-def load_split(raw_dir, subset: str, split: str) -> pd.DataFrame:
-    """split is 'train' or 'test'. Returns validated rows with a `unit` key."""
+def read_split(raw_dir, subset: str, split: str) -> pd.DataFrame:
+    """split is 'train' or 'test'. Parses the file and adds the `unit` key; does not validate."""
     df = _read_table(Path(raw_dir) / f"{split}_{subset}.txt")
     df.insert(0, "unit", [unit_key(subset, split, e) for e in df["engine_id"]])
+    return df
+
+
+def validate(df: pd.DataFrame) -> pd.DataFrame:
     return SCHEMA.validate(df, lazy=True)
+
+
+def load_split(raw_dir, subset: str, split: str) -> pd.DataFrame:
+    return validate(read_split(raw_dir, subset, split))
 
 
 def load_test_rul(raw_dir, subset: str) -> pd.Series:

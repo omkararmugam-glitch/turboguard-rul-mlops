@@ -88,3 +88,27 @@ XGBoost's classes are listed in `TRUSTED_TYPES` because we create these files ou
 
 **Test RUL is compared uncapped.** Predictions are capped at 125, but the official true RUL values are used as
 published. Some papers also cap the true values, which gives lower RMSE; we report the stricter number.
+
+## Phase 4: Pipeline and registry
+
+**One Prefect flow, six steps: ingest, validate, features, train, evaluate, register.** Run with
+`python -m rul.pipeline`. Each step is a Prefect task, so the Prefect UI shows which step failed and how long each
+took. Prefect starts a temporary local server for the run, so no extra service is needed. The "features" step makes
+the labels and the engine split; the rolling features are fitted inside each model pipeline (Phase 2), so they
+cannot be fitted on validation data.
+
+**Held-out engines are chosen by a hash of the engine key, not a random shuffle.** An engine is held out if
+`crc32(seed:unit)` falls in the bottom 20%. Unlike a shuffle, adding data never moves an existing engine to the
+other side. This matters in Phase 8: when FD002 engines are added, the FD001 held-out engines stay the same, and
+champion and challenger are always scored on the same engines. A test checks this. With this split FD001 holds out
+22 of 100 engines and FD002 holds out 50 of 260.
+
+**Registry aliases, not stages.** MLflow has deprecated stages ("Staging", "Production") in favour of aliases.
+`champion` is the version the API serves; `challenger` is the newest candidate. The API loads
+`models:/rul-model@champion`, so promoting is one alias change and needs no redeploy.
+
+**Promotion needs a margin (`registry.promotion_margin`, default 2%).** Both models are scored on the same
+held-out engines, and the challenger must have lower RMSE by at least 2%. Without a margin, random noise between
+two equally good models would swap the champion back and forth. The first registered model becomes champion
+because there is nothing to compare it with. The second real run showed this: an identical model was registered
+as v2 but not promoted (val RMSE 17.16 vs 17.16).

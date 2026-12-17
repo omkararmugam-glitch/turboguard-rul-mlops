@@ -44,9 +44,9 @@ def train_candidate(name: str, params: dict, cfg: dict, data, subset: str) -> di
         model = make_pipeline(ESTIMATORS[name](**params), f["window"]).fit(Xtr, ytr)
         metrics = evaluate(yva, predict_rul(model, Xva, f["rul_cap"]))
         mlflow.log_metrics({f"val_{k}": v for k, v in metrics.items()})
-        mlflow.sklearn.log_model(model, name="model", input_example=Xva.head(5),
-                                 skops_trusted_types=TRUSTED_TYPES)
-        return {"name": name, "run_id": run.info.run_id, "model": model, **metrics}
+        info = mlflow.sklearn.log_model(model, name="model", input_example=Xva.head(5),
+                                        skops_trusted_types=TRUSTED_TYPES)
+        return {"name": name, "run_id": run.info.run_id, "model_uri": info.model_uri, "model": model, **metrics}
 
 
 def run_experiments(cfg: dict, subset: str) -> tuple[list[dict], dict]:
