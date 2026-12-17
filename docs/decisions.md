@@ -31,3 +31,39 @@ The schema still checks types after that, so a file with text in a number column
 
 **Result on the real data:** all 8 train/test files of FD001 to FD004 pass the schema, and each test file has
 exactly as many engines as its RUL file (100, 259, 100, 248).
+
+## Phase 2: Features and baseline
+
+**RUL label capped at 125 (`features.rul_cap`).** Early in an engine's life nothing in the sensors shows wear,
+so the model cannot tell "300 cycles left" from "200 cycles left". Capping the label at 125 says "healthy" for
+all of that period and lets the model spend its effort on the degrading part. Predictions are also clipped to
+the range 0 to 125.
+
+**Constant sensors are decided by `fit()` on training rows only.** A sensor with a single value in the training
+data carries no information. The decision is stored in the fitted model, so serving drops exactly the same
+columns even if those sensors start moving later (that movement is drift, and Evidently reports it).
+On FD001 this drops `s_1, s_5, s_10, s_16, s_18, s_19` and `setting_3`.
+
+**Rolling mean, standard deviation and slope over the last 10 cycles (`features.window`), per engine.** One
+reading is noisy; the trend over recent cycles shows wear. Each row uses only its own cycle and earlier ones
+from the same engine. A test (`test_no_feature_leakage`) cuts off each engine's future cycles and checks that
+the features of the remaining rows do not change. With fewer than 10 cycles of history, the window uses what
+exists; slope is 0 when there is one cycle.
+
+**The feature step is a scikit-learn transformer inside the model pipeline** (features, then scaler, then model).
+The fitted pipeline is one object: it holds the kept-sensor list and the scaler fitted on training engines, and
+the API calls the same `transform` code as training. Nothing can be fitted on validation or test data by
+mistake.
+
+**Split by engine (`GroupShuffleSplit`), 80 / 20.** Rows of one engine are strongly correlated. Splitting by row
+would put cycle 50 of an engine in training and cycle 51 in validation, which makes validation look much better
+than real use.
+
+**Validation is scored on every cycle of the validation engines; the official test set is scored once per engine.**
+The test set has one cut point per engine (100 points), which is how NASA defines it. Scoring validation on all
+cycles of 20 engines gives about 4,000 points instead of 20, so comparing models is less noisy. Because the NASA
+score is a sum, it grows with the number of points: compare it only between models scored on the same engines.
+
+**Library versions were adjusted for this laptop.** scikit-learn 1.10.0 is blocked by Windows Smart App Control
+(a compiled file has no reputation yet), so it is pinned to 1.8.0, which loads. Evidently 0.7.23 does not import
+with pandas 3, so pandas is pinned to 2.3.3.
