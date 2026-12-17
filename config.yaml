@@ -26,6 +26,8 @@ registry:
   # A challenger replaces the champion only if its validation RMSE is lower by at least this fraction,
   # measured on the same held-out engines. 0.02 = must be 2% better.
   promotion_margin: 0.02
+  # When a champion exists, an eligible challenger waits for `python -m rul.registry approve`.
+  require_approval: true
 
 pipeline:
   train_subsets: [FD001]   # training data; each subset's held-out engines join the validation set
@@ -41,3 +43,7 @@ monitoring:
   store: monitoring/store.db   # SQLite file: every replayed input, prediction and engine failure
   reports_dir: reports
   history_cycles: 30           # cycles the replay sends with each request (>= features.window)
+
+retrain:
+  # Retrain when at least this share of the 24 monitored inputs drifts (Evidently, reference vs current batch).
+  drift_threshold: 0.3

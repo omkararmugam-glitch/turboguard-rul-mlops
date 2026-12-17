@@ -193,3 +193,33 @@ rollback takes effect). The dashboard and data source are provisioned from files
 them with no clicking. Grafana allows anonymous read-only viewing; that is for a local demo only.
 Drift is reported by Evidently rather than Prometheus; pushing drift scores into Prometheus would need a Pushgateway,
 one more service for a number that changes once per batch.
+
+## Phase 8: Retraining and rollback
+
+**Retraining is triggered by input drift.** `python -m rul.retrain --reference <batch> --current <batch>` builds the
+Phase 7 report. If the share of drifted inputs reaches `retrain.drift_threshold` (0.3: about 7 of 24 inputs), it runs
+the same Prefect training flow with the live batch added. Input drift, not live accuracy, is the trigger because
+accuracy is only known after engines fail, which can be long after the data changed.
+
+**Only finished engines become training data.** An engine's labels (cycles until failure) exist only after it has
+failed, so the flow takes every stored cycle of engines in the `failures` table and nothing from engines still running.
+The flow refuses data where the same engine and cycle come from two sources.
+
+**Held-out engines of each subset stay fixed and are scored separately.** The hash split from Phase 4 keeps the FD001
+held-out engines unchanged when FD002 data arrives, and also holds out about 20% of FD002 engines. Champion and
+challenger are scored on exactly these engines, and the RMSE is reported for all of them and per subset. A model that
+gets better on FD002 by getting worse on FD001 is visible before anyone approves it.
+
+**Promotion needs approval.** When a champion exists, the flow registers the challenger and tags it `eligible=true` if
+it beats the champion by the margin. It is not promoted until `python -m rul.registry approve` is run. Approving a
+challenger that failed the margin check needs `--force`, so that is a deliberate act. The first model ever is
+promoted automatically, because nothing is being served and there is nothing to compare it with.
+
+**One-command rollback.** Promotion records the old champion under the alias `previous`.
+`python -m rul.registry rollback` swaps `champion` and `previous`; running it again undoes the rollback. The API checks
+the alias every 30 seconds, so no restart is needed.
+
+**Result of the real retraining run.** Drift share 1.0 against the 0.3 threshold triggered retraining on 100 FD001
+engines plus 100 finished FD002 engines (40,841 rows). Validation RMSE on the same held-out engines:
+champion v1 FD001 17.16, FD002 35.19; challenger v2 FD001 17.04, FD002 17.55. v2 was registered as eligible and
+left waiting for approval.

@@ -51,3 +51,55 @@ def test_flow_registers_then_keeps_champion(harness, cfg):
     assert str(registry.version_by_alias(name, "champion").version) == first["version"]
     assert str(registry.version_by_alias(name, "challenger").version) == second["version"]
     assert registry.load_alias(name, "champion").predict(load_split(cfg["data"]["raw_dir"], "FD001", "test")).size
+
+
+def make_live_batch(raw_dir, cfg, monkeypatch, tmp_path, finished: int):
+    """Write a fake FD002 replay into a temporary store: every engine's cycles, but only some have failed."""
+    import pandas as pd
+    from fixtures import write_fake_raw
+
+    from rul import store
+
+    write_fake_raw(raw_dir, subset="FD002", n_train=10, seed=1, op_shift=20.0)
+    cfg["monitoring"]["store"] = str(tmp_path / "store.db")
+    monkeypatch.setattr(store, "load_config", lambda: cfg)
+    df = load_split(raw_dir, "FD002", "train")
+    store.append("predictions", df.drop(columns="engine_id").assign(batch="live", rul=50.0))
+    done = df.groupby("unit", sort=False)["cycle"].max().head(finished)
+    store.append("failures", pd.DataFrame({"batch": "live", "unit": done.index, "last_cycle": done.values}))
+    return df, done
+
+
+def test_live_rows_only_from_finished_engines(raw_dir, cfg, monkeypatch, tmp_path):
+    from rul import store
+
+    df, done = make_live_batch(raw_dir, cfg, monkeypatch, tmp_path, finished=6)
+    rows = store.finished_engine_rows("live")
+    assert set(rows.unit) == set(done.index)
+    expected = df[df.unit.isin(done.index)].reset_index(drop=True)
+    assert rows.sort_values(["unit", "cycle"]).reset_index(drop=True).equals(
+        expected.sort_values(["unit", "cycle"]).reset_index(drop=True)[rows.columns])
+
+
+def test_retrain_waits_for_approval_then_rollback(harness, raw_dir, cfg, monkeypatch, tmp_path):
+    name = cfg["registry"]["model_name"]
+    alias = lambda a: str(registry.version_by_alias(name, a).version)
+    v1 = training_flow(cfg)["version"]
+    make_live_batch(raw_dir, cfg, monkeypatch, tmp_path, finished=8)
+
+    cfg["registry"]["promotion_margin"] = -10.0  # make any challenger eligible, to test the approval gate
+    r = training_flow(cfg, live_batches=["live"])
+    assert r["eligible"] and not r["promoted"] and alias("champion") == v1
+    assert {"FD001", "FD002"} <= set(r["scores"]) and {"FD001", "FD002"} <= set(r["champion_scores"])
+
+    registry.approve(name)
+    assert alias("champion") == r["version"] and alias("previous") == v1
+    registry.rollback(name)
+    assert alias("champion") == v1 and alias("previous") == r["version"]
+    registry.rollback(name)  # rolling back twice undoes the rollback
+    assert alias("champion") == r["version"]
+
+    cfg["registry"]["promotion_margin"] = 0.99  # now nothing can be eligible
+    assert not training_flow(cfg, live_batches=["live"])["eligible"]
+    with pytest.raises(SystemExit, match="did not beat"):
+        registry.approve(name)
