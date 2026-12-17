@@ -67,3 +67,24 @@ score is a sum, it grows with the number of points: compare it only between mode
 **Library versions were adjusted for this laptop.** scikit-learn 1.10.0 is blocked by Windows Smart App Control
 (a compiled file has no reputation yet), so it is pinned to 1.8.0, which loads. Evidently 0.7.23 does not import
 with pandas 3, so pandas is pinned to 2.3.3.
+
+## Phase 3: Experiments and model selection
+
+**MLflow runs as a small server (SQLite database + local artifact folder).** Every run records its parameters,
+the DVC data version, the engine split, validation metrics and the fitted pipeline. Running it as a server
+rather than writing files directly means the model paths it stores (`mlflow-artifacts:/...`) also work from inside
+the Docker containers in Phase 5.
+
+**Three candidates: linear regression (baseline), Random Forest, XGBoost.** Hyperparameters are fixed, sensible
+values in `config.yaml`, not tuned. Tuning would add complexity, and with only 20 validation engines it would
+risk fitting the validation set.
+
+**Selection uses validation RMSE only; the official test set is used once, by the selected model.** If the test
+set were used to choose, it would stop being an honest estimate of performance on new engines.
+
+**Models are saved with skops, not pickle.** This is MLflow 3's default. Loading a pickle file can run any code
+inside it; skops only rebuilds types on an allow-list. Our own feature class, the scikit-learn tree structure and
+XGBoost's classes are listed in `TRUSTED_TYPES` because we create these files ourselves.
+
+**Test RUL is compared uncapped.** Predictions are capped at 125, but the official true RUL values are used as
+published. Some papers also cap the true values, which gives lower RMSE; we report the stricter number.
