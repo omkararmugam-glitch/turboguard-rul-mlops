@@ -142,3 +142,20 @@ predictions by risk level.
 database and artifacts live on a named Docker volume, not in the project folder, so OneDrive never syncs a database
 file while it is being written. The image is 2.7 GB because it installs the whole stack; a smaller serving-only
 image would be the next step if size mattered. Containers run as a non-root user.
+
+## Phase 6: CI/CD
+
+**One GitHub Actions workflow, two jobs.** `test` runs lint (ruff), then the data schema tests, feature tests,
+API tests and the training smoke test as separate steps, so a failure names the area that broke. `docker` builds
+the image only after the tests pass. Nothing is pushed or deployed: there is no paid registry or cloud.
+
+**CI never uses the NASA data.** All tests use the synthetic engines from `tests/fixtures.py`, which have the same
+file format. The training smoke test runs the whole Prefect flow twice against a throwaway SQLite MLflow store and
+checks that the first model becomes champion and an equal model does not replace it.
+
+**The leakage test was checked by breaking the code on purpose.** Changing the rolling window to `center=True`
+(which averages in future cycles) makes `test_no_feature_leakage` fail on `s_2_mean`; restoring the code makes it pass.
+
+**Checked before committing:** the workflow passes `actionlint`, and the same lint and test steps pass on Linux
+inside the project image (schema 5, features 6, API 10, smoke 3 tests). The workflow has not run on GitHub yet,
+because this repository has no GitHub remote.
