@@ -1,0 +1,5 @@
+# Single source of settings for the whole project.
+data:
+  raw_dir: data/raw
+  baseline_subset: FD001
+  drift_subset: FD002
