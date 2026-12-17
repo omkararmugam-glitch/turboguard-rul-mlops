@@ -7,8 +7,12 @@ from mlflow.exceptions import MlflowException
 def version_by_alias(name: str, alias: str):
     try:
         return MlflowClient().get_model_version_by_alias(name, alias)
-    except MlflowException:
-        return None  # model or alias does not exist yet
+    except MlflowException as e:
+        # Missing model -> RESOURCE_DOES_NOT_EXIST, missing alias -> INVALID_PARAMETER_VALUE.
+        # Anything else (server down, auth, host rejected) must surface, not look like "no model".
+        if e.error_code in ("RESOURCE_DOES_NOT_EXIST", "INVALID_PARAMETER_VALUE"):
+            return None
+        raise
 
 
 def load_alias(name: str, alias: str):

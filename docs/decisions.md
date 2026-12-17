@@ -112,3 +112,33 @@ held-out engines, and the challenger must have lower RMSE by at least 2%. Withou
 two equally good models would swap the champion back and forth. The first registered model becomes champion
 because there is nothing to compare it with. The second real run showed this: an identical model was registered
 as v2 but not promoted (val RMSE 17.16 vs 17.16).
+
+## Phase 5: Serving
+
+**The request carries the engine's recent cycles, not a single reading.** Features are rolling statistics, so
+the API needs history. It accepts 1 to 500 cycles (`serving.max_cycles`) and predicts for the latest one.
+Sending at least 10 cycles (the feature window) gives exactly the prediction the model makes on the full history:
+this was checked against the running container (for example engine `FD001/test/34`: 5.64 from the API and 5.64 from
+the full history). With fewer cycles the rolling statistics use what exists, the API still answers, and it sets
+`short_history: true` so the client knows the answer is less reliable.
+
+**Input validation with Pydantic.** Every setting and sensor is required and must be a finite number, cycles
+must strictly increase, and the list cannot be empty or too long. Invalid requests get a 422 with the field
+location and message. The default FastAPI error echoes the input back, and a NaN in it cannot be written as JSON,
+which turned a 422 into a 500; a custom handler returns only location and message.
+
+**Risk level from fixed RUL thresholds:** high at 30 cycles or fewer, medium at 60 or fewer, otherwise low
+(`serving.risk_thresholds`). Simple to explain, and easy to change to match a maintenance planning horizon.
+
+**The API loads `models:/rul-model@champion` and checks the alias every 30 seconds.** After a promotion or rollback
+the API switches to the new version without a restart. Each response includes `model_version`, so every
+prediction can be traced to a model. If no champion exists, `/predict` and `/health` return 503. Only the two
+MLflow "not found" errors mean "no champion"; any other MLflow error (server down, request rejected) is raised.
+
+**`/metrics` in Prometheus format:** request count by endpoint and status, latency, predicted RUL distribution and
+predictions by risk level.
+
+**One Docker image for both services.** Compose runs the MLflow server and the API from the same image. MLflow's
+database and artifacts live on a named Docker volume, not in the project folder, so OneDrive never syncs a database
+file while it is being written. The image is 2.7 GB because it installs the whole stack; a smaller serving-only
+image would be the next step if size mattered. Containers run as a non-root user.

@@ -29,3 +29,10 @@ registry:
 
 pipeline:
   train_subsets: [FD001]   # training data; each subset's held-out engines join the validation set
+
+serving:
+  max_cycles: 500            # largest history accepted in one /predict request
+  model_refresh_seconds: 30  # how often the API checks whether the champion alias moved
+  risk_thresholds:           # predicted RUL at or below the threshold gets that level
+    high: 30
+    medium: 60
