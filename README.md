@@ -46,12 +46,19 @@ pip install -e . --no-deps
 ```
 
 **Data.** Download the C-MAPSS zip ("Turbofan Engine Degradation Simulation") from the NASA Prognostics Center of
-Excellence Data Set Repository, and put its files directly in `data/raw/`: `train_FD00{1-4}.txt`,
-`test_FD00{1-4}.txt`, `RUL_FD00{1-4}.txt` (the zip's `readme.txt` and PDF too). Then:
+Excellence Data Set Repository. Create the folder `data/raw/` (git does not store it, because DVC tracks it), then
+put the zip's files directly in it: `train_FD00{1-4}.txt`, `test_FD00{1-4}.txt`, `RUL_FD00{1-4}.txt` (the zip's
+`readme.txt` and PDF too). Then:
 
 ```bash
-python -m dvc status            # "Data and pipelines are up to date" = the same files these results came from
+mkdir data/raw                  # then copy the files in
+python -m dvc add data/raw      # hashes the files and records the hash in data/raw.dvc
+type data\raw.dvc               # Windows; on macOS/Linux: cat data/raw.dvc
 ```
+
+The results below came from files whose hash is `43f328008844d7fd56733c63103d09ef.dir`. If `data/raw.dvc` shows the
+same `md5`, you have identical data. A different hash means your copy differs. (Compare the hash, not `git diff`: on
+Windows DVC rewrites the file with different line endings, so git reports a change even when the hash is the same.)
 
 If you have access to the DVC storage folder these files were pushed to (`../mlops-dvc-storage`), `python -m dvc pull`
 fetches them instead.

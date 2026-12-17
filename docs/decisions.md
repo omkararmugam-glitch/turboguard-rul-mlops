@@ -234,3 +234,9 @@ report only; they were never used to choose or promote a model.
 **The README explains the FD002 test RMSE gap instead of hiding it.** v2 scores 17.55 on held-out FD002 engines but
 29.61 on the official FD002 test set. Checked: 57 of the 259 test engines have a true RUL above 125, which the capped
 model cannot predict; with the truth also capped, the test RMSE is 17.87.
+
+**The README setup was checked on a fresh clone.** Following it in a new folder with a new venv: install worked, all 28
+tests passed, and `python -m rul.pipeline` on the real data reproduced the validation RMSE of 17.16. Two README
+mistakes were found and fixed: a clone has no `data/raw/` folder (git does not store it), and `dvc status` cannot
+confirm the data in a fresh clone because DVC's cache is empty. The README now says to compare the hash written by
+`dvc add`; changing one byte of one file changed the hash, and restoring it brought the original hash back.
